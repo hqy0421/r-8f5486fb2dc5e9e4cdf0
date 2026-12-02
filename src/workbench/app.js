@@ -61,7 +61,7 @@ async function write(command, body, message, onSaved) {
     const result = await request(`/api/${command}`, { ...body, generation: workspace.generation });
     onSaved?.(result);
     await refresh();
-    say(message);
+    say(typeof message === "function" ? message(result) : message);
   } catch (error) {
     say(error.message, true);
   } finally {
@@ -85,14 +85,18 @@ function drawShape(target, part, color, isSelected, ghost) {
 function renderPlan() {
   const currentGroup = el("parts");
   const priorGroup = el("prior");
+  const controlGroup = el("controls");
   currentGroup.replaceChildren();
   priorGroup.replaceChildren();
+  controlGroup.replaceChildren();
   const componentMenu = el("visible-component");
   componentMenu.replaceChildren(new Option("Choose a component", ""));
   if (!current) return;
 
   const compare = el("overlay").checked && previous;
-  const points = [current, ...(compare ? [previous] : [])].flatMap(drawing => drawing.parts.flatMap(part => part.siteOutline));
+  const partPoints = [current, ...(compare ? [previous] : [])].flatMap(drawing => drawing.parts.flatMap(part => part.siteOutline));
+  const controlPoints = (current.registration?.residuals ?? []).flatMap(check => [check.site, check.fitted]);
+  const points = [...partPoints, ...controlPoints];
   const [left, top, width, height] = points.length ? bounds(points) : [0, 0, 200, 130];
   el("plan").setAttribute("viewBox", [left, top, width, height].join(" "));
   for (const [name, value] of Object.entries({ x: left, y: top, width, height })) {
@@ -109,6 +113,133 @@ function renderPlan() {
     }
   }
   componentMenu.value = selected?.id ?? "";
+  renderControls(controlGroup);
+}
+
+function svgElement(tag, attributes = {}) {
+  const item = document.createElementNS(svgNS, tag);
+  for (const [name, value] of Object.entries(attributes)) item.setAttribute(name, value);
+  return item;
+}
+
+function controlLabel(x, y, text, bad) {
+  const label = svgElement("text", { x, y, class: `control-label${bad ? " bad-label" : " ok-label"}` });
+  label.textContent = text;
+  return label;
+}
+
+/**
+ * Draw survey controls in site coordinates. Consistent controls get a small
+ * marker; the single excluded misaligned point gets its measured position as
+ * a red diamond, its fitted position as a hollow marker, a deviation connector
+ * and a label carrying the measured deviation.
+ */
+function renderControls(group) {
+  const report = current?.registration;
+  if (!current || !report) return;
+  for (const check of report.residuals) {
+    const [fx, fy] = check.fitted;
+    const [sx, sy] = check.site;
+    if (!check.consistent) {
+      group.append(svgElement("line", {
+        x1: fx, y1: fy, x2: sx, y2: sy, class: "control-deviation"
+      }));
+      const expected = svgElement("circle", { cx: fx, cy: fy, r: 2.6, class: "control-expected" });
+      expected.append(Object.assign(document.createElementNS(svgNS, "title"), { textContent: `${check.name}: expected registration position` }));
+      group.append(expected);
+      const radius = 3.4;
+      const measured = svgElement("polygon", {
+        points: `${sx},${sy - radius} ${sx + radius},${sy} ${sx},${sy + radius} ${sx - radius},${sy}`,
+        class: "control-bad"
+      });
+      measured.append(Object.assign(document.createElementNS(svgNS, "title"), {
+        textContent: `${check.name} misaligned: deviation ${check.deviation.toFixed(3)} site units`
+      }));
+      group.append(measured);
+      group.append(controlLabel(sx + 4.5, sy - 4.5, `${check.name} 失准 Δ${check.deviation.toFixed(2)}`, true));
+    } else {
+      const marker = svgElement("circle", { cx: sx, cy: sy, r: 1.8, class: "control-ok" });
+      marker.append(Object.assign(document.createElementNS(svgNS, "title"), {
+        textContent: `${check.name}: control agrees (residual ${check.residual.toFixed(4)})`
+      }));
+      group.append(marker);
+      group.append(controlLabel(sx + 2.6, sy - 2.6, check.name, false));
+    }
+  }
+}
+
+function formatNumber(value) {
+  return Number(value).toFixed(2);
+}
+
+/** Reviewer-facing registration decision, misaligned point and deviation basis. */
+function renderRegistration() {
+  const box = el("registration");
+  box.replaceChildren();
+  if (!current) {
+    box.append(node("p", "Load an edition to inspect its control points and deviations."));
+    return;
+  }
+  const report = current.registration;
+  if (!report) {
+    box.append(node("p", "Registration report unavailable for this edition."));
+    return;
+  }
+  const excluded = report.excluded ?? [];
+  const status = node("p", excluded.length
+    ? `Import accepted with ${excluded.length} misaligned control${excluded.length === 1 ? "" : "s"} excluded. The remaining ${report.basis.consensusCount} controls uniquely determine the consistent registration.`
+    : `All ${report.controlCount} control points agree within ${report.tolerance} site units; no exclusion.`);
+  status.className = `reg-status ${excluded.length ? "warn" : "ok"}`;
+  box.append(status);
+
+  for (const bad of excluded) {
+    const card = node("div");
+    card.className = "reg-bad";
+    card.append(node("strong", `${bad.name} — misaligned control (失准点)`));
+    card.append(node("p", `Measured site: (${formatNumber(bad.site[0])}, ${formatNumber(bad.site[1])})`));
+    card.append(node("p", `Fitted position: (${formatNumber(bad.fitted[0])}, ${formatNumber(bad.fitted[1])})`));
+    const deviation = node("p", `Deviation: ${bad.deviation.toFixed(3)} site units (consistency tolerance ${report.tolerance})`);
+    deviation.className = "reg-deviation";
+    card.append(deviation);
+    card.append(node("p", "This point was excluded from the fit; the edition is registered on the unique consensus of the remaining controls and the decision is frozen into the release package."));
+    box.append(card);
+  }
+
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Check basis (校核依据)";
+  details.append(summary);
+  const basisList = document.createElement("ul");
+  basisList.append(node("li", `Method: ${report.basis.method} · tolerance ${report.basis.tolerance} site units`));
+  basisList.append(node("li", `Determining pair: ${report.basis.determiningPair.join(" → ")}`));
+  basisList.append(node("li", `Consensus controls (${report.basis.consensusCount}): ${report.basis.consensus.join(", ") || "—"}`));
+  basisList.append(node("li", `Distinct consensus schemes scored: ${report.basis.candidates.length} · unique: ${report.basis.uniqueConsensus ? "yes" : "no"}`));
+  details.append(basisList);
+
+  const table = document.createElement("table");
+  const head = document.createElement("thead");
+  head.append(document.createElement("tr"));
+  for (const heading of ["Control", "Measured site", "Fitted site", "Deviation", "Status"]) {
+    const th = document.createElement("th");
+    th.textContent = heading;
+    head.lastElementChild.append(th);
+  }
+  table.append(head);
+  const body = document.createElement("tbody");
+  for (const check of report.residuals) {
+    const row = document.createElement("tr");
+    row.append(node("td", check.name));
+    row.append(node("td", `(${formatNumber(check.site[0])}, ${formatNumber(check.site[1])})`));
+    row.append(node("td", `(${formatNumber(check.fitted[0])}, ${formatNumber(check.fitted[1])})`));
+    const deviationCell = node("td", check.deviation.toFixed(3));
+    deviationCell.className = "num";
+    row.append(deviationCell);
+    row.append(node("td", check.consistent ? "consistent" : "misaligned · excluded"));
+    body.append(row);
+  }
+  table.append(body);
+  details.append(table);
+  box.append(details);
 }
 
 function bounds(points) {
@@ -182,11 +313,16 @@ async function loadDrawing(restoreComponent, token = ++loadToken) {
   renderLayers();
   renderPlan();
   renderComponent();
+  renderRegistration();
 }
 
 function renderEditions(preferred) {
   const entries = workspace.catalog.filter(drawing => drawing.sheet === el("sheet").value);
-  el("edition").replaceChildren(...entries.map(drawing => new Option(drawing.edition, drawing.edition)));
+  el("edition").replaceChildren(...entries.map(drawing => {
+    const excludedCount = drawing.registration?.excluded?.length ?? 0;
+    const label = excludedCount ? `${drawing.edition} · ${excludedCount} misaligned control excluded` : drawing.edition;
+    return new Option(label, drawing.edition);
+  }));
   el("edition").value = preferred && entries.some(entry => entry.edition === preferred)
     ? preferred : workspace.active[el("sheet").value] ?? entries.at(-1)?.edition ?? "";
 }
@@ -231,13 +367,29 @@ function renderArchive() {
     const inspect = node("button", "Evidence");
     inspect.addEventListener("click", async () => {
       try {
-        const rows = await request(`${path}/evidence`);
+        const [rows, packageRecord] = await Promise.all([request(`${path}/evidence`), request(path)]);
         const list = document.createElement("ul");
         for (const row of rows) {
           const refs = row.references.length ? ` · references ${row.references.join(", ")}` : "";
           list.append(node("li", `${row.at} · source ${row.basis ?? "unavailable"}${refs}`));
         }
-        el("evidence").replaceChildren(node("h3", `Evidence · ${record.id.slice(0, 12)}`), list);
+        const panel = el("evidence");
+        panel.replaceChildren(node("h3", `Evidence · ${record.id.slice(0, 12)}`), list);
+        const registrations = packageRecord.registrations ?? packageRecord.controlRegistrations ?? [];
+        const exclusionItems = [];
+        for (const registration of registrations) {
+          for (const bad of registration.excluded ?? registration.misaligned ?? []) {
+            const pair = registration.basis?.determiningPair?.join(" → ") ?? "—";
+            const consensus = registration.basis?.consensus?.join(", ") ?? "";
+            exclusionItems.append(node("li",
+              `${registration.sheet}/${registration.edition}: excluded ${bad.name} · deviation ${bad.deviation.toFixed(3)} site units · pair ${pair} · consensus ${consensus}`));
+          }
+        }
+        if (exclusionItems.length) {
+          const exclusionList = document.createElement("ul");
+          exclusionList.replaceChildren(...exclusionItems);
+          panel.append(node("h3", "Control exclusions in package (控制点排除依据)"), exclusionList);
+        }
       } catch (error) {
         say(error.message, true);
       }
@@ -317,7 +469,14 @@ el("import-file").addEventListener("change", async event => {
   try {
     if (file.size > 2 * 1024 * 1024) throw new Error("Plan payload exceeds 2 MiB");
     const drawing = JSON.parse(await file.text());
-    await write("import", { drawing }, "Edition loaded. Select its sheet and edition to inspect it.");
+    await write("import", { drawing }, result => {
+      const excluded = result.import?.registration?.excluded ?? [];
+      if (excluded.length) {
+        const detail = excluded.map(item => `${item.name} Δ${item.deviation.toFixed(2)}`).join(", ");
+        return `Edition loaded with ${excluded.length} misaligned control excluded (${detail}). Open its sheet and edition to inspect the deviation and check basis.`;
+      }
+      return "Edition loaded. Select its sheet and edition to inspect it.";
+    });
   } catch (error) {
     report(error);
   } finally {

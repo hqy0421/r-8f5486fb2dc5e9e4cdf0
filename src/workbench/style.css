@@ -50,4 +50,33 @@ a { color: var(--accent); }
 #blockers li, #archive li { padding: .4rem 0; border-top: 1px solid var(--border); }
 #archive button { margin-left: .4rem; }
 .muted, #candidate { color: var(--muted); }
+.zh-hint { color: var(--muted); font-weight: 400; font-size: .82em; }
+#controls { pointer-events: none; }
+#controls .control-ok { fill: #75ddd1; stroke: #0d1b25; stroke-width: .4; }
+#controls .control-bad { fill: #ff8a73; stroke: #fff; stroke-width: .7; }
+#controls .control-expected { fill: none; stroke: #ff8a73; stroke-width: .55; stroke-dasharray: 2.2 1.5; }
+#controls .control-deviation { stroke: #ff8a73; stroke-width: .55; stroke-dasharray: 2 1.6; opacity: .95; }
+#controls .control-label {
+  font-size: 4.3px; fill: #d7e8ec;
+  paint-order: stroke; stroke: #0d1b25; stroke-width: 1.15; stroke-linejoin: round;
+}
+#controls .control-label.ok-label { fill: #9fe7de; }
+#controls .control-label.bad-label { fill: #ffb3a3; font-weight: 700; font-size: 4.8px; }
+.registration-panel h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.reg-status { margin: .15rem 0 .55rem; line-height: 1.45; }
+.reg-status.ok { color: var(--accent); }
+.reg-status.warn { color: #ffb3a3; font-weight: 600; }
+.reg-bad {
+  border: 1px solid #b4553f; border-left-width: 4px; border-radius: .4rem;
+  background: #2a1d1c; padding: .55rem .75rem; margin: .55rem 0;
+}
+.reg-bad p { margin: .28rem 0; font-size: .86rem; line-height: 1.4; }
+.reg-bad .reg-deviation { color: #ffd2c8; font-weight: 700; font-variant-numeric: tabular-nums; }
+.registration-panel details { margin-top: .5rem; }
+.registration-panel summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
+.registration-panel ul { padding-left: 1.1rem; margin: .5rem 0; }
+.registration-panel table { border-collapse: collapse; width: 100%; font-size: .76rem; margin-top: .45rem; }
+.registration-panel th, .registration-panel td { border-top: 1px solid var(--border); padding: .22rem .3rem; text-align: left; }
+.registration-panel th { color: var(--muted); font-weight: 600; }
+.registration-panel td.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }

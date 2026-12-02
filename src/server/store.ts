@@ -7,6 +7,8 @@ import { activeDrawings, clashes } from "../review/assessment.ts";
 import type { ReviewState } from "../review/assessment.ts";
 import { issue } from "../release/package.ts";
 import type { IssuedPackage } from "../release/package.ts";
+import { planRegistration } from "../geometry/registration.ts";
+import type { RegistrationReport } from "../geometry/registration.ts";
 
 export interface Workspace extends ReviewState {
   generation: number;
@@ -51,6 +53,22 @@ function readWorkspace(file: string): Workspace | undefined {
   }
 }
 
+/**
+ * Workspaces written by the baseline predate control registration reports.
+ * Recompute the report from the stored controls so every loaded drawing keeps
+ * the reviewer-facing exclusion/deviation data and package evidence shape.
+ */
+function migrateWorkspace(workspace: Workspace): Workspace {
+  for (const item of workspace.catalog) {
+    if (!item.registration) {
+      const registration = planRegistration(item.controls);
+      item.registration = registration;
+      item.controlReport = registration;
+    }
+  }
+  return workspace;
+}
+
 type Body = Record<string, unknown>;
 export type Command = "import" | "select" | "review" | "resolve" | "issue";
 
@@ -67,7 +85,8 @@ export class Store {
 
   constructor(file: string, seed: Seed) {
     this.file = file;
-    this.state = readWorkspace(file) ?? seedWorkspace(seed);
+    const loaded = readWorkspace(file);
+    this.state = loaded ? migrateWorkspace(loaded) : seedWorkspace(seed);
   }
 
   snapshot(): Workspace { return structuredClone(this.state); }
@@ -89,12 +108,17 @@ export class Store {
     const state = this.snapshot();
     const serial = state.generation + 1;
     let issued: IssuedPackage | undefined;
+    let imported: { sheet: string; edition: string; registration: RegistrationReport } | undefined;
 
     switch (command) {
       case "import": {
+        // compile performs the robust control check; a competing/ambiguous
+        // registration throws before the snapshot is saved, so the existing
+        // catalog and active candidate are retained and no new version lands.
         const next = compile(body.drawing as EditionInput);
         if (drawing(state.catalog, next.sheet, next.edition)) throw new Error("Edition already exists");
         state.catalog.push(next);
+        imported = { sheet: next.sheet, edition: next.edition, registration: next.registration };
         break;
       }
       case "select": {
@@ -129,6 +153,6 @@ export class Store {
     }
     state.generation = serial;
     this.save(state);
-    return { generation: serial, issued: issued?.id };
+    return { generation: serial, issued: issued?.id, import: imported };
   }
 }

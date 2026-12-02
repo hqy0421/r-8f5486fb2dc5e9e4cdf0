@@ -1,0 +1,197 @@
+{
+  "sheet": "A101",
+  "edition": "r3",
+  "title": "North hall partitions (survey re-check, one outlier)",
+  "discipline": "ARC",
+  "controls": [
+    {
+      "name": "G1",
+      "local": [
+        10,
+        220
+      ],
+      "site": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "G2",
+      "local": [
+        10,
+        20
+      ],
+      "site": [
+        200,
+        0
+      ]
+    },
+    {
+      "name": "G3",
+      "local": [
+        140,
+        220
+      ],
+      "site": [
+        0,
+        130
+      ]
+    },
+    {
+      "name": "G4",
+      "local": [
+        50,
+        100
+      ],
+      "site": [
+        126,
+        37
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "id": "grid",
+      "label": "Coordination",
+      "color": "#c9a852"
+    },
+    {
+      "id": "walls",
+      "label": "Partitions",
+      "color": "#65d4cf"
+    }
+  ],
+  "parts": [
+    {
+      "id": "wall-n",
+      "label": "North partition",
+      "layer": "walls",
+      "outline": [
+        [
+          28,
+          200
+        ],
+        [
+          28,
+          110
+        ],
+        [
+          36,
+          110
+        ],
+        [
+          36,
+          200
+        ]
+      ],
+      "occupancy": true,
+      "refs": []
+    },
+    {
+      "id": "core",
+      "label": "West service core",
+      "layer": "walls",
+      "outline": [
+        [
+          60,
+          190
+        ],
+        [
+          60,
+          163
+        ],
+        [
+          77,
+          163
+        ],
+        [
+          77,
+          190
+        ]
+      ],
+      "occupancy": true,
+      "refs": []
+    },
+    {
+      "id": "core-e",
+      "label": "East service core",
+      "layer": "walls",
+      "outline": [
+        [
+          60,
+          157
+        ],
+        [
+          60,
+          130
+        ],
+        [
+          77,
+          130
+        ],
+        [
+          77,
+          157
+        ]
+      ],
+      "occupancy": true,
+      "refs": []
+    },
+    {
+      "id": "datum",
+      "label": "Coordination datum",
+      "layer": "grid",
+      "outline": [
+        [
+          28,
+          102
+        ],
+        [
+          28,
+          92
+        ],
+        [
+          34,
+          92
+        ],
+        [
+          34,
+          102
+        ]
+      ],
+      "occupancy": false,
+      "refs": [
+        {
+          "sheet": "S101",
+          "edition": "r1",
+          "component": "beam"
+        }
+      ]
+    },
+    {
+      "id": "shaft",
+      "label": "Riser clearance",
+      "layer": "grid",
+      "outline": [
+        [
+          90,
+          62
+        ],
+        [
+          90,
+          42
+        ],
+        [
+          110,
+          42
+        ],
+        [
+          110,
+          62
+        ]
+      ],
+      "occupancy": false,
+      "refs": []
+    }
+  ]
+}

@@ -22,7 +22,7 @@ export interface Control {
   site: Point;
 }
 
-export function register(controls: Control[]): Matrix {
+export function register(controls: readonly Control[]): Matrix {
   const [first, second] = controls;
   if (!first || !second || new Set(controls.map(control => control.name)).size !== controls.length) {
     throw new Error("Distinct survey controls required");

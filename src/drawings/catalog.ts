@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { assertConvex, canonicalRing, contains, register, transform } from "../geometry/plan.ts";
+import { assertConvex, canonicalRing, contains, transform } from "../geometry/plan.ts";
 import type { Control, Matrix, Point } from "../geometry/plan.ts";
+import { planRegistration } from "../geometry/registration.ts";
+import type { RegistrationReport } from "../geometry/registration.ts";
 
 export interface Target { sheet: string; edition: string; component: string }
 export interface Layer { id: string; label: string; color: string }
@@ -28,6 +30,10 @@ export interface Component extends Part {
 export interface Drawing extends Omit<EditionInput, "parts"> {
   matrix: Matrix;
   parts: Component[];
+  /** Control-point registration decision, including any excluded misaligned point and deviations. */
+  registration: RegistrationReport;
+  /** Alias of {@link registration} for callers using the control-report vocabulary. */
+  controlReport: RegistrationReport;
 }
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
@@ -66,7 +72,8 @@ export function compile(input: EditionInput): Drawing {
     point(control.local);
     point(control.site);
   }
-  const matrix = register(input.controls);
+  const registration = planRegistration(input.controls);
+  const matrix = registration.matrix;
   const layerIds = new Set<string>();
   for (const layer of input.layers) {
     if (layerIds.has(id(layer.id)) || typeof layer.label !== "string" || !/^#[a-f\d]{6}$/i.test(layer.color)) {
@@ -91,7 +98,7 @@ export function compile(input: EditionInput): Drawing {
     const fingerprint = digest([input.discipline, part.layer, canonicalRing(siteOutline)]);
     return { ...part, refs, siteOutline, fingerprint };
   });
-  return { ...input, matrix, parts };
+  return { ...input, matrix, parts, registration, controlReport: registration };
 }
 
 export function drawing(catalog: Drawing[], sheet: string, edition: string): Drawing | undefined {

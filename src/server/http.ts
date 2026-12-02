@@ -55,7 +55,20 @@ export function createApp(file: string) {
         if (pathname === "/api/workspace") {
           const { catalog, active, generation } = state;
           return json(res, 200, {
-            catalog: catalog.map(({ sheet, edition, title, discipline }) => ({ sheet, edition, title, discipline })),
+            catalog: catalog.map(({ sheet, edition, title, discipline, registration }) => ({
+              sheet, edition, title, discipline,
+              registration: registration ? {
+                status: registration.status,
+                controlCount: registration.controlCount,
+                tolerance: registration.tolerance,
+                unique: registration.unique,
+                decision: registration.decision,
+                excluded: registration.excluded.map(item => ({
+                  name: item.name, deviation: item.deviation, residual: item.residual,
+                  site: item.site, fitted: item.fitted
+                }))
+              } : null
+            })),
             active, generation, packages: manifest(state.packages)
           });
         }
@@ -73,11 +86,14 @@ export function createApp(file: string) {
           return json(res, 200, { parts: hit(found, [Number(coords[0]), Number(coords[1])],
             new Set(searchParams.getAll("layer"))) });
         }
-        const packagePath = /^\/api\/releases\/([a-f\d]{64})(\/evidence)?$/.exec(pathname);
+        const packagePath = /^\/api\/releases\/([a-f\d]{64})(\/evidence|\/registrations)?$/.exec(pathname);
         if (packagePath) {
           const record = state.packages.find(pkg => pkg.id === packagePath[1]);
           if (!record) return json(res, 404, { error: "Release not found" });
-          if (packagePath[2]) return json(res, 200, evidenceIndex(record));
+          if (packagePath[2] === "/evidence") return json(res, 200, evidenceIndex(record));
+          if (packagePath[2] === "/registrations") {
+            return json(res, 200, record.registrations ?? record.controlRegistrations ?? []);
+          }
           return json(res, 200, record, { "Content-Disposition": `attachment; filename="sheetverdict-${record.id.slice(0, 12)}.json"` });
         }
       } else if (req.method === "POST" && commands.has(pathname)) {
@@ -88,7 +104,9 @@ export function createApp(file: string) {
     } catch (error) {
       const failure = error instanceof Error ? error.message : "Request failed";
       if (error instanceof StaleGeneration) return json(res, 409, { error: failure });
-      const ioFailure = error instanceof Error && "code" in error && typeof error.code === "string";
+      const systemError = error as { code?: unknown; errno?: unknown } | null;
+      const ioFailure = error instanceof Error && typeof systemError?.code === "string" &&
+        typeof systemError.errno === "number";
       return json(res, ioFailure ? 500 : 400, { error: ioFailure ? "Workspace storage is unavailable" : failure });
     }
   });

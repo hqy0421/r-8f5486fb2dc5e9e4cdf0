@@ -30,12 +30,16 @@
           <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#28414f" stroke-width=".22"/>
         </pattern></defs>
         <rect id="grid-plane" width="200" height="130" fill="url(#grid)"/>
-        <g id="prior"></g><g id="parts"></g>
+        <g id="prior"></g><g id="parts"></g><g id="controls"></g>
       </svg>
       <div class="toolbar">
         <label>Visible component <select id="visible-component"><option value="">Choose a component</option></select></label>
         <label>Load vector edition <input id="import-file" type="file" accept=".json,application/json"></label>
       </div>
+      <section aria-labelledby="registration-heading" class="panel detail registration-panel">
+        <h2 id="registration-heading">Control registration <span class="zh-hint">控制点校核 · 失准点与偏差</span></h2>
+        <div id="registration"><p class="muted">Load an edition to inspect its control points, misaligned points and deviations.</p></div>
+      </section>
       <section aria-labelledby="review-heading" class="panel detail">
         <h2 id="review-heading">Component review</h2>
         <div id="component">Select a component on the plan.</div>
